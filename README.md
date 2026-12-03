@@ -39,15 +39,27 @@ Linux is licensed under GPL-2.0.
 
 ## OS layers
 
-A release tagged `os-minimal-<version>` holds the `OS minimal` layer:
+`ap` stacks OS layers to make a tier. `OS minimal` is the minimal layer,
+`OS standard` adds the standard layer, and `OS desktop` adds the desktop and
+compositor layers. A release tagged `os-<layer>-<version>` holds one layer:
 
-- `minimal.erofs`, the layer, an EROFS image of Debian 13's essential packages,
-  git, and ca-certificates
-- `build.sh` and `debian.sh`, the scripts that build it
-- `packages.txt`, each Debian package in the layer and its version
-- `source.txt`, the Agent+ commit whose EROFS writer made the layer
+- `<layer>.erofs`, the layer, an EROFS image that holds what differs from
+  the layers below it
+- `build.sh`, `debian.sh`, `standard.sh`, and `compositor.sh`, the scripts
+  that build it
+- a packages file, with each Debian package that the layer adds and its
+  version, except for the compositor's layer
+- `source.txt`, the Agent+ commit whose EROFS writer made the layer, and whose
+  compositor the compositor's layer holds
 
-`build.sh` assembles the root from snapshot.debian.org at one timestamp, and
+| Layer | Holds |
+|---|---|
+| `minimal` | Debian 13's essential packages, git, and ca-certificates |
+| `standard` | The toolchains: a C build toolchain, Rust, Go, Python, and Node.js |
+| `desktop` | Chromium, Xwayland, keymaps, and fonts |
+| `compositor` | The Agent+ compositor, built against the snapshot's libxkbcommon |
+
+`build.sh` assembles each root from snapshot.debian.org at one timestamp, and
 checks the signed release file of each suite against its pinned SHA-256. Each
 package's source is in the same snapshot. The release notes give the layer's
 SHA-256.
@@ -55,10 +67,10 @@ SHA-256.
 The files in `os/` are copies from the newest release. To rebuild a layer, you
 need an x86-64 Linux host with git, docker, and a Rust toolchain. Another
 architecture builds another root, and another digest. Check out Agent+ at the
-commit in the release's `source.txt`, copy the release's `build.sh` and
-`debian.sh` into its `guest/os`, and run `guest/os/build.sh` from the checkout.
-It writes the layer to `target/guest-os/minimal.erofs`, and prints its
+commit in the release's `source.txt`, copy the release's scripts into its
+`guest/os`, and run `guest/os/build.sh` from the checkout. It builds every
+layer, writes each to `target/guest-os/<layer>.erofs`, and prints their
 SHA-256.
 
 The packages are under their own licenses, which each package's copyright
-file in the layer gives.
+file in the layer gives. The compositor is under Agent+'s license.

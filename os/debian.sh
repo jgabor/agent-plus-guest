@@ -1,10 +1,14 @@
 #!/bin/sh
 # Runs in the container that build.sh starts, and writes the root file system
-# of the minimal tier to stdout as a tar. Its arguments are the snapshot
-# timestamp, and the pinned SHA-256 of each suite's InRelease.
+# of a tier to stdout as a tar. Its arguments are the tier, `minimal`,
+# `standard`, `desktop`, or `compositor`, the snapshot timestamp, and the
+# pinned SHA-256 of each suite's InRelease. The standard and desktop tiers
+# need standard.sh beside this script. The compositor tier needs compositor.sh
+# beside it, and what that script says.
 set -eu
 
-export snapshot="$1" releases="$2"
+tier=$1
+export snapshot="$2" releases="$3"
 archive=http://snapshot.debian.org/archive
 sources="deb $archive/debian/$snapshot trixie main
 deb $archive/debian/$snapshot trixie-updates main
@@ -32,7 +36,38 @@ rm -f /etc/apt/sources.list.d/*
 echo "$sources" > /etc/apt/sources.list
 apt-get -qq -o Acquire::Check-Valid-Until=false update >&2
 /check-releases /
+if [ "$tier" = compositor ]; then
+  exec sh "$(dirname "$0")/compositor.sh"
+fi
 apt-get -qq -y --no-install-recommends install mmdebstrap > /dev/null
+
+# The standard tier adds Debian's C toolchain, curl, and ripgrep. Node.js
+# needs libatomic. standard.sh adds the toolchains Debian doesn't ship, and
+# fetches them with curl, and vp runs Node.js here.
+#
+# The desktop tier adds Chromium, XWayland, libxkbcommon and its keymaps,
+# and fonts to the standard tier. Liberation draws Latin, Greek, and Cyrillic
+# with the widths of the fonts that pages ask for most, Noto CJK draws
+# Chinese, Japanese, and Korean, and Noto Color Emoji draws emoji. Chromium's
+# sandbox runs on user namespaces, so its setuid helper is left out. dconf,
+# which keeps GTK's settings, depends on a session bus, and dbus-x11 is one
+# that doesn't bring systemd, as apt's first choice would. fontconfig's install
+# logs the font directories in the order this machine's filesystem lists them,
+# so the log is left out, or another machine would build other bytes.
+include=git,ca-certificates
+set --
+if [ "$tier" = standard ] || [ "$tier" = desktop ]; then
+  apt-get -qq -y --no-install-recommends \
+    install ca-certificates curl libatomic1 > /dev/null
+  include=$include,curl,ripgrep,gcc,libc6-dev,make,pkgconf,libatomic1
+  set -- --customize-hook="sh $(dirname "$0")/standard.sh \"\$1\""
+fi
+if [ "$tier" = desktop ]; then
+  include=$include,chromium,xwayland,libxkbcommon0,xkb-data
+  include=$include,fonts-liberation,fonts-noto-cjk,fonts-noto-color-emoji
+  include=$include,dbus-x11
+  set -- "$@" --customize-hook='rm -f "$1/var/log/fontconfig.log"'
+fi
 
 # The essential packages hold a shell and coreutils. ca-certificates gives
 # git and other programs the CA bundle that verifies HTTPS servers, because
@@ -41,7 +76,7 @@ apt-get -qq -y --no-install-recommends install mmdebstrap > /dev/null
 # mmdebstrap copies the container's resolv.conf and hostname into the root,
 # so the last hook replaces them.
 mmdebstrap --quiet --mode=root --variant=essential \
-  --include=git,ca-certificates \
+  --include="$include" \
   --aptopt='Acquire::Check-Valid-Until "false"' \
   --extract-hook='/check-releases "$1"' \
   --dpkgopt='path-exclude=/usr/share/doc/*' \
@@ -49,6 +84,7 @@ mmdebstrap --quiet --mode=root --variant=essential \
   --dpkgopt='path-exclude=/usr/share/man/*' \
   --dpkgopt='path-exclude=/usr/share/info/*' \
   --dpkgopt='path-exclude=/usr/share/locale/*' \
+  "$@" \
   --customize-hook='rm -f "$1/etc/resolv.conf"' \
   --customize-hook='echo localhost > "$1/etc/hostname"' \
   trixie - "$sources"
