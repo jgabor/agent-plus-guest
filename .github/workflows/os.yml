@@ -1,13 +1,15 @@
-# Builds the minimal OS layer from os/build.sh and os/debian.sh. Our EROFS
-# writer makes the layer, so the build runs in a checkout of Agent+ at the
-# commit that os/source.txt names. A pushed tag named os-minimal-<version>
-# publishes the build as that tag's release. A pull request, or a run by hand,
-# builds and prints the digest, and publishes nothing.
+# Builds the OS layers from the scripts in os/. Our EROFS writer makes each
+# layer, and the compositor's layer is built from Agent+'s source, so the build
+# runs in a checkout of Agent+ at the commit that os/source.txt names. A pushed
+# tag named os-<layer>-<version>, where the layer is minimal, standard,
+# desktop, or compositor, publishes that layer as the tag's release. A pull
+# request, or a run by hand, builds and prints each digest, and publishes
+# nothing.
 name: os
 
 on:
   push:
-    tags: ['os-minimal-*']
+    tags: ['os-minimal-*', 'os-standard-*', 'os-desktop-*', 'os-compositor-*']
   pull_request:
     paths: ['os/**', '.github/workflows/os.yml']
   workflow_dispatch:
@@ -18,7 +20,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 150
     permissions:
       contents: write
     steps:
@@ -38,38 +40,52 @@ jobs:
             echo "snapshot=$snapshot"
           } >> "$GITHUB_ENV"
 
-      # The writer comes from this commit, and the scripts from this
-      # repository. build.sh writes to ../../target/guest-os, relative to
-      # itself, and runs cargo in the checkout.
-      - name: Check out the writer
+      # The trees, their tars, and their images take about 12 GB, more than
+      # the runner has free. Tools the build doesn't use make room.
+      - name: Make room
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc \
+            /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      # The writer and the compositor come from this commit, and the scripts
+      # from this repository. build.sh writes to ../../target/guest-os,
+      # relative to itself, and runs cargo in the checkout.
+      - name: Check out Agent+
         run: |
           git init -q work
           git -C work fetch -q --depth 1 "$repository" "$commit"
           git -C work checkout -q --detach FETCH_HEAD
-          cp src/os/build.sh src/os/debian.sh work/guest/os/
+          cp src/os/build.sh src/os/debian.sh src/os/standard.sh \
+            src/os/compositor.sh work/guest/os/
 
       - name: Build
         working-directory: work
-        run: |
-          guest/os/build.sh
-          echo "minimal.erofs SHA-256: $(sha256sum target/guest-os/minimal.erofs | cut -d ' ' -f 1)"
+        run: guest/os/build.sh
 
       - name: Publish
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          layer=${GITHUB_REF_NAME#os-}
+          layer=${layer%%-*}
+          version=${GITHUB_REF_NAME#os-"$layer"-}
           out=work/target/guest-os
-          digest=$(sha256sum "$out/minimal.erofs" | cut -d ' ' -f 1)
+          digest=$(sha256sum "$out/$layer.erofs" | cut -d ' ' -f 1)
+          case $layer in
+            minimal) packages=$out/packages.txt ;;
+            compositor) packages= ;;
+            *) packages=$out/$layer-packages.txt ;;
+          esac
           cat > notes.md <<NOTES
-          The minimal OS layer for the Agent+ guest: Debian 13 from snapshot.debian.org at \`$snapshot\`, built by \`build.sh\` and \`debian.sh\`.
+          The $layer OS layer for the Agent+ guest, from Debian 13 at snapshot.debian.org's \`$snapshot\`, built by \`build.sh\` and the scripts it runs.
 
-          \`minimal.erofs\` SHA-256: \`$digest\`
+          \`$layer.erofs\` SHA-256: \`$digest\`
 
-          The EROFS writer is Agent+ at \`$commit\`, as \`source.txt\` says. \`packages.txt\` lists each Debian package and its version, and the source of each is in the same snapshot.
+          The EROFS writer, and the compositor, are Agent+ at \`$commit\`, as \`source.txt\` says. A packages file lists each Debian package that the layer adds and its version, and the source of each is in the same snapshot.
           NOTES
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --title "OS minimal ${GITHUB_REF_NAME#os-minimal-}" \
-            --notes-file notes.md \
-            "$out/minimal.erofs" src/os/build.sh src/os/debian.sh \
-            "$out/packages.txt" src/os/source.txt
+            --verify-tag --title "OS $layer $version" --notes-file notes.md \
+            "$out/$layer.erofs" src/os/build.sh src/os/debian.sh \
+            src/os/standard.sh src/os/compositor.sh $packages src/os/source.txt
