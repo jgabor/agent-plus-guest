@@ -1,2 +1,2 @@
 repository = https://github.com/jgabor/agent-plus
-commit = 423aa3f5f95edee813f20dc7cdb54ae2dad0b7d7
+commit = 7b8a104472efa5ab2095932e0b92eae225da1d29
