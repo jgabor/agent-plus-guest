@@ -43,8 +43,8 @@ Linux is licensed under GPL-2.0.
 `OS standard` adds the standard layer, and `OS desktop` adds the desktop and
 compositor layers. A release tagged `os-<layer>-<version>` holds one layer for
 an x86_64 guest, and one tagged `os-<layer>-arm64-<version>` holds it for an
-arm64 guest, with the same version of each package. Only `minimal` is built for
-arm64 so far. A release holds:
+arm64 guest, from the same snapshot. Only `minimal` is built for arm64 so far. A
+release holds:
 
 - `<layer>.erofs`, the layer, an EROFS image that holds what differs from
   the layers below it
