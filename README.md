@@ -7,10 +7,13 @@ first use, and refuse one unless its SHA-256 matches the digest compiled into
 
 ## Kernels
 
-A release tagged `kernel-<release>` holds:
+A release tagged `kernel-<release>` holds the kernel for an x86_64 guest, and
+one tagged `kernel-arm64-<release>` the kernel for an arm64 guest. Each
+architecture has its own count of releases. A release holds:
 
-- `vmlinux`, the uncompressed kernel
-- `config`, the options applied over `allnoconfig`
+- `vmlinux`, the uncompressed kernel for x86_64, or `Image`, the one for arm64
+- `config` and `config.x86_64` or `config.arm64`, the options applied over
+  `allnoconfig`: what both architectures share, then what only this one has
 - `build.sh`, the script that builds it
 - the kernel source archive, and `source.txt` with its kernel.org URL and hash
 
@@ -21,13 +24,17 @@ The files in this repository are copies from the newest release.
 A kernel's digest depends on the compiler that built it, so `build.sh` pins
 its toolchain: an `ubuntu:24.04` image named by digest, with packages from the
 Ubuntu archive as it was at a fixed snapshot. It needs docker, and an x86-64
-host or emulation. It builds in a container with no network, at the same
-paths on every machine.
+host or emulation, for the arm64 kernel too, which it cross-compiles. It
+builds in a container with no network, at the same paths on every machine.
 
-To rebuild a release, put its `build.sh` and `config` in a directory named
-`guest/kernel`, and run the script. It downloads the source archive, checks
-its hash, builds in `../../target/guest-kernel` relative to itself, and prints
-the SHA-256 of `vmlinux`. That digest matches the release's.
+To rebuild a release, put its `build.sh` and config files in a directory named
+`guest/kernel`, and run the script with the architecture, `x86_64` or `arm64`.
+It downloads the source archive, checks its hash, builds in
+`../../target/guest-kernel` relative to itself, and prints the SHA-256 of the
+kernel. That digest matches the release's.
+
+`7.3.3-ap.10` and earlier releases have one `config`, and a `build.sh` that
+takes no architecture.
 
 `7.3.3-ap.2` and earlier releases attach a `build.sh` that used the machine's
 own compiler. They were built with GCC 13.3.0-6ubuntu2~24.04.1 and binutils
