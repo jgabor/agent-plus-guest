@@ -2,9 +2,10 @@
 # layer, and the compositor's layer is built from Agent+'s source, so the build
 # runs in a checkout of Agent+ at the commit that os/source.txt names. A pushed
 # tag named os-<layer>-<version>, where the layer is minimal, standard,
-# desktop, or compositor, publishes that layer as the tag's release. A pull
-# request, or a run by hand, builds and prints each digest, and publishes
-# nothing.
+# desktop, or compositor, publishes that layer as the tag's release. One named
+# os-<layer>-arm64-<version> publishes the layer for an arm64 guest, which only
+# minimal has so far. A pull request, or a run by hand, builds and prints each
+# digest, and publishes nothing.
 name: os
 
 on:
@@ -19,7 +20,13 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    # A tag builds the architecture it is for, and any other run builds both.
+    # The build runs the guest's programs, so each has a runner of its own.
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJSON(github.event_name != 'push' && '["x86_64", "arm64"]' || contains(github.ref_name, '-arm64-') && '["arm64"]' || '["x86_64"]') }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 150
     permissions:
       contents: write
@@ -61,17 +68,22 @@ jobs:
 
       - name: Build
         working-directory: work
-        run: guest/os/build.sh
+        run: guest/os/build.sh ${{ matrix.arch }}
 
       - name: Publish
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
+          ARCH: ${{ matrix.arch }}
         run: |
           layer=${GITHUB_REF_NAME#os-}
           layer=${layer%%-*}
           version=${GITHUB_REF_NAME#os-"$layer"-}
           out=work/target/guest-os
+          if [ "$ARCH" = arm64 ]; then
+            version=${version#arm64-}
+            out=$out/arm64
+          fi
           digest=$(sha256sum "$out/$layer.erofs" | cut -d ' ' -f 1)
           case $layer in
             minimal) packages=$out/packages.txt ;;
@@ -79,13 +91,13 @@ jobs:
             *) packages=$out/$layer-packages.txt ;;
           esac
           cat > notes.md <<NOTES
-          The $layer OS layer for the Agent+ guest, from Debian 13 at snapshot.debian.org's \`$snapshot\`, built by \`build.sh\` and the scripts it runs.
+          The $layer OS layer for the $ARCH guest of Agent+, from Debian 13 at snapshot.debian.org's \`$snapshot\`, built by \`build.sh $ARCH\` and the scripts it runs.
 
           \`$layer.erofs\` SHA-256: \`$digest\`
 
           The EROFS writer, and the compositor, are Agent+ at \`$commit\`, as \`source.txt\` says. A packages file lists each Debian package that the layer adds and its version, and the source of each is in the same snapshot.
           NOTES
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --title "OS $layer $version" --notes-file notes.md \
+            --verify-tag --title "OS $layer $version for $ARCH" --notes-file notes.md \
             "$out/$layer.erofs" src/os/build.sh src/os/debian.sh \
             src/os/standard.sh src/os/compositor.sh $packages src/os/source.txt
