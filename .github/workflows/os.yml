@@ -2,7 +2,8 @@
 # layer, and the compositor's layer is built from Agent+'s source, so the build
 # runs in a checkout of Agent+ at the commit that os/source.txt names. A pushed
 # tag named os-<layer>-<version>, where the layer is minimal, standard,
-# desktop, or compositor, publishes that layer as the tag's release. One named
+# desktop, or compositor, publishes that layer as the tag's release. A tag for
+# the compositor builds no other layer, because its layer needs none. One named
 # os-<layer>-arm64-<version> publishes the layer for an arm64 guest, which only
 # minimal has so far. A pull request, or a run by hand, builds and prints each
 # digest, and publishes nothing.
@@ -30,6 +31,9 @@ jobs:
     timeout-minutes: 150
     permissions:
       contents: write
+    env:
+      # The one layer to build, or nothing for every layer.
+      ONLY: ${{ github.event_name == 'push' && startsWith(github.ref_name, 'os-compositor-') && 'compositor' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,8 +52,10 @@ jobs:
           } >> "$GITHUB_ENV"
 
       # The trees, their tars, and their images take about 12 GB, more than
-      # the runner has free. Tools the build doesn't use make room.
+      # the runner has free. Tools the build doesn't use make room. The
+      # compositor's layer alone fits without that.
       - name: Make room
+        if: env.ONLY == ''
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc \
             /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
@@ -64,11 +70,11 @@ jobs:
           git -C work fetch -q --depth 1 "$repository" "$commit"
           git -C work checkout -q --detach FETCH_HEAD
           cp src/os/build.sh src/os/debian.sh src/os/standard.sh \
-            src/os/compositor.sh work/guest/os/
+            src/os/rust.sh src/os/compositor.sh work/guest/os/
 
       - name: Build
         working-directory: work
-        run: guest/os/build.sh ${{ matrix.arch }}
+        run: guest/os/build.sh ${{ matrix.arch }} $ONLY
 
       - name: Publish
         if: github.event_name == 'push'
@@ -100,4 +106,5 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --verify-tag --title "OS $layer $version for $ARCH" --notes-file notes.md \
             "$out/$layer.erofs" src/os/build.sh src/os/debian.sh \
-            src/os/standard.sh src/os/compositor.sh $packages src/os/source.txt
+            src/os/standard.sh src/os/rust.sh src/os/compositor.sh $packages \
+            src/os/source.txt
