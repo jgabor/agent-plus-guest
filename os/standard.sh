@@ -53,6 +53,7 @@ licenses() {
 }
 
 # Rust, and `fetch`, which the rest uses.
+# shellcheck source=SCRIPTDIR/rust.sh
 . "$(dirname "$0")/rust.sh"
 licenses rustup rust-lang/rustup "$rustup" \
   "$rustup_apache_sha256" "$rustup_mit_sha256"

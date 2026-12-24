@@ -97,7 +97,7 @@ jobs:
             *) packages=$out/$layer-packages.txt ;;
           esac
           cat > notes.md <<NOTES
-          The $layer OS layer for the $ARCH guest of Agent+, from Debian 13 at snapshot.debian.org's \`$snapshot\`, built by \`build.sh $ARCH\` and the scripts it runs.
+          The $layer OS layer for the $ARCH guest of Agent+, from Debian 13 at snapshot.debian.org's \`$snapshot\`, built by \`build.sh $ARCH${ONLY:+ $ONLY}\` and the scripts it runs.
 
           \`$layer.erofs\` SHA-256: \`$digest\`
 
