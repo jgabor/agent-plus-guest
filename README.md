@@ -55,8 +55,8 @@ release holds:
 
 - `<layer>.erofs`, the layer, an EROFS image that holds what differs from
   the layers below it
-- `build.sh`, `debian.sh`, `standard.sh`, and `compositor.sh`, the scripts
-  that build it
+- `build.sh`, `debian.sh`, `standard.sh`, `rust.sh`, and `compositor.sh`, the
+  scripts that build it
 - a packages file, with each Debian package that the layer adds and its
   version, except for the compositor's layer
 - `source.txt`, the Agent+ commit whose EROFS writer made the layer, and whose
@@ -81,8 +81,10 @@ commit in the release's `source.txt`, copy the release's scripts into its
 `guest/os`, and run `guest/os/build.sh` from the checkout, with the
 architecture, `x86_64` or `arm64`. It builds every layer that the architecture
 has, writes each to `target/guest-os/<layer>.erofs`, or to
-`target/guest-os/arm64/<layer>.erofs`, and prints their SHA-256. An older
-release has a `build.sh` that takes no architecture, and builds x86_64.
+`target/guest-os/arm64/<layer>.erofs`, and prints their SHA-256. For the
+compositor's layer alone, run `guest/os/build.sh x86_64 compositor`. An older
+release has no `rust.sh`, and a `build.sh` that builds every layer. A still
+older one takes no architecture, and builds x86_64.
 
 The packages are under their own licenses, which each package's copyright
 file in the layer gives. The compositor is under Agent+'s license.
