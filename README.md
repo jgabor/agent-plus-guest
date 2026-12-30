@@ -50,8 +50,7 @@ Linux is licensed under GPL-2.0.
 `OS standard` adds the standard layer, and `OS desktop` adds the desktop and
 compositor layers. A release tagged `os-<layer>-<version>` holds one layer for
 an x86_64 guest, and one tagged `os-<layer>-arm64-<version>` holds it for an
-arm64 guest, from the same snapshot. Every layer but `compositor` is built for
-arm64 so far. A release holds:
+arm64 guest, from the same snapshot. A release holds:
 
 - `<layer>.erofs`, the layer, an EROFS image that holds what differs from
   the layers below it
@@ -79,11 +78,10 @@ need a Linux host of the layer's architecture with git, docker, and a Rust
 toolchain, because the build runs the guest's programs. Check out Agent+ at the
 commit in the release's `source.txt`, copy the release's scripts into its
 `guest/os`, and run `guest/os/build.sh` from the checkout, with the
-architecture, `x86_64` or `arm64`. It builds every layer that the architecture
-has, writes each to `target/guest-os/<layer>.erofs`, or to
-`target/guest-os/arm64/<layer>.erofs`, and prints their SHA-256. For the
-compositor's layer alone, run `guest/os/build.sh x86_64 compositor`. An older
-release has no `rust.sh`, and a `build.sh` that builds every layer. A still
+architecture, `x86_64` or `arm64`. It builds every layer, writes each to
+`target/guest-os/<layer>.erofs`, or to `target/guest-os/arm64/<layer>.erofs`,
+and prints their SHA-256. For the compositor's layer alone, add `compositor`
+after the architecture. An older release has no `rust.sh`, and a `build.sh` that builds every layer. A still
 older one takes no architecture, and builds x86_64.
 
 The packages are under their own licenses, which each package's copyright
